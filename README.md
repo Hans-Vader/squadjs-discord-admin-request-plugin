@@ -1,0 +1,1 @@
+# squadjs-discord-admin-request-plugin
