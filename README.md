@@ -98,7 +98,3 @@ Caveats of this inference (a naming convention, not a guaranteed API):
   layers** (seeding/training), where both sides would otherwise read `USA`.
 - A reporter who has not spawned / is spectating has no `role`, so the label falls back to the side
   alone (`T1`), then to `-` if no team is known yet.
-
-## License
-
-See [LICENSE](LICENSE).
