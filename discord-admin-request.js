@@ -106,6 +106,24 @@ export default class DiscordAdminRequest extends DiscordBasePlugin {
     this.reports = [];
   }
 
+  // Faction short name from the kit `role` classname prefix (USA_Rifleman_01 → USA). A naming
+  // convention, not an API field — null when the player has no role (spectator / not-yet-spawned)
+  // or the classname has no underscore (e.g. an 'Unarmed' default kit).
+  static faction(player) {
+    const parts = player.role?.split('_');
+    return parts && parts.length > 1 ? parts[0] : null;
+  }
+
+  // Team label = faction short name plus the numeric side, so same-faction layers (both USA) stay
+  // distinguishable. compact → "USA-T1" (inline lists); otherwise "USA (T1)". Falls back to the
+  // side alone ("T1") when the faction is unknown, or "-" when neither is available.
+  static teamLabel(player, compact = false) {
+    const faction = DiscordAdminRequest.faction(player);
+    const side = player.teamID != null ? `T${player.teamID}` : null;
+    if (faction && side) return compact ? `${faction}-${side}` : `${faction} (${side})`;
+    return faction || side || '-';
+  }
+
   async onChatCommand(info) {
     if (this.options.ignoreChats.includes(info.chat)) return;
 
@@ -161,12 +179,14 @@ export default class DiscordAdminRequest extends DiscordBasePlugin {
       return;
     }
 
+    const teamLabel = DiscordAdminRequest.teamLabel(info.player);
+
     // Store the report
     this.reports.push({
       playerName: info.player.name,
       steamID: info.player.steamID,
       eosID: info.player.eosID,
-      teamID: info.player.teamID,
+      team: DiscordAdminRequest.teamLabel(info.player, true), // compact "USA-T1" for the inline list
       squadID: info.player.squadID,
       message: info.message,
       time: info.time
@@ -177,7 +197,7 @@ export default class DiscordAdminRequest extends DiscordBasePlugin {
       if (!admins.includes(player.eosID)) continue;
       amountAdmins++;
       if (this.options.warnInGameAdmins)
-        await this.server.rcon.warn(player.eosID, `[${info.player.name}] - ${info.message}${info.player.teamID ? ` | Team ID: ${info.player.teamID}` : ``}`);
+        await this.server.rcon.warn(player.eosID, `[${info.player.name}] - ${info.message} | Team: ${teamLabel}`);
     }
 
     const message = {
@@ -202,7 +222,7 @@ export default class DiscordAdminRequest extends DiscordBasePlugin {
           },
           {
             name: 'Team & Squad',
-            value: `Team: ${info.player.teamID}, Squad: ${info.player.squadID || 'Unassigned'}`
+            value: `Team: ${teamLabel}, Squad: ${info.player.squadID || 'Unassigned'}`
           },
           {
             name: 'Message',
@@ -264,7 +284,7 @@ export default class DiscordAdminRequest extends DiscordBasePlugin {
     const lines = reports.map((r) => {
       const index = this.reports.indexOf(r) + 1;
       const time = r.time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      return `#${index} [${time}] ${r.playerName} (T${r.teamID || '-'}/S${r.squadID || '-'}): ${r.message}`;
+      return `#${index} [${time}] ${r.playerName} (${r.team}/S${r.squadID || '-'}): ${r.message}`;
     });
 
     for (let i = 0; i < lines.length; i += 5) {
